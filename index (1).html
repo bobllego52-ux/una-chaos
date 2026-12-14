@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>UNO Хаос онлайн</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0b0b1a;--pn:#1a1a3a;--tx:#f2f2ff;--mu:#9a9ac0;--ac:#9b5cff;--R:#ff3b5c;--Y:#ffc92b;--G:#2ee59d;--B:#3da5ff;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:radial-gradient(circle at 50% 0,#2b1766,var(--bg) 62%);color:var(--tx);font:15px system-ui,-apple-system,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#app{height:100%;display:flex;flex-direction:column;overflow-y:auto}
+button{font:inherit;border:0;border-radius:14px;padding:13px 16px;color:#fff;background:var(--ac);font-weight:700;box-shadow:0 0 16px #9b5cff55}
+button.g{background:var(--pn);box-shadow:none;color:var(--mu)}button.w{background:var(--R)}button:disabled{opacity:.35}
+h1{margin:0;font-size:34px;letter-spacing:1px;text-shadow:0 0 18px var(--ac)}
+.c{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:20px;text-align:center}
+.mu{color:var(--mu)}.row{display:flex;gap:8px}
+input[type=text]{width:220px;padding:11px;border-radius:12px;border:1px solid #444a;background:var(--pn);color:var(--tx);font:inherit;text-align:center;-webkit-user-select:text;user-select:text}
+input[type=range]{width:220px}
+.log{min-height:60px;color:var(--mu);font-size:13px;line-height:1.5}
+.top{display:flex;gap:6px;padding:10px;overflow-x:auto}
+.pl{padding:7px 12px;border-radius:20px;background:var(--pn);white-space:nowrap;font-size:13px;border:2px solid transparent}
+.pl.on{border-color:var(--G);box-shadow:0 0 12px #2ee59d88}
+.tab{flex:1;display:flex;align-items:center;justify-content:center;gap:26px}
+.st{text-align:center;font-size:13px;color:var(--mu);padding:0 12px}
+.pb{margin:6px 12px;padding:10px 12px;border-radius:12px;background:#ff3b5c33;border:1px solid var(--R);font-size:13px;text-align:center}
+.hand{display:flex;gap:8px;overflow-x:auto;padding:28px 12px 10px;min-height:112px}
+.card{flex:0 0 auto;width:68px;height:100px;border-radius:12px;background:var(--c);display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid #fff;box-sizing:border-box;position:relative;color:#fff;text-shadow:0 1px 3px #000a;transition:transform .15s}
+.card.wild{background:conic-gradient(var(--R) 0 25%,var(--Y) 0 50%,var(--G) 0 75%,var(--B) 0)}
+.card u{position:absolute;top:2px;left:5px;font-size:11px;text-decoration:none;font-weight:800}
+.card b{font-size:28px}.card i{font-size:8px;font-style:normal;text-align:center;line-height:1.1;padding:0 3px;font-weight:700}
+.card.no{opacity:.35;filter:saturate(.4)}
+.card.sel{transform:translateY(-20px);box-shadow:0 0 20px #fff}
+.bar{display:flex;gap:8px;padding:8px 12px 12px;justify-content:center}.bar button{flex:1}
+.mo{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:9}
+.mb{background:var(--pn);border-radius:20px;padding:22px;width:78%;max-width:320px;display:flex;flex-direction:column;gap:10px;text-align:center}
+.mb h3{margin:0 0 6px}
+.pile{position:relative;width:112px;height:156px;flex:0 0 auto}
+.pile .card,.pile .back{position:absolute;left:6px;top:6px}
+.card.big{width:96px;height:140px}.card.big b{font-size:40px}.card.big i{font-size:10px}.card.big u{font-size:14px}
+.pile:not(.deck){filter:drop-shadow(0 0 22px var(--g))}
+.back{width:96px;height:140px;border-radius:12px;border:3px solid #fff9;box-sizing:border-box;background:repeating-linear-gradient(45deg,#2a1763,#2a1763 8px,#3b2390 8px,#3b2390 16px);display:flex;align-items:center;justify-content:center;font-weight:900;letter-spacing:1px;color:#fff9;font-size:18px}
+.db{width:62px;height:92px;border-radius:14px;background:repeating-linear-gradient(45deg,#2a1763,#2a1763 8px,#3b2390 8px,#3b2390 16px);border:3px solid #fff8;font-size:22px;box-shadow:none}
+.deck{cursor:pointer}.deck.off{opacity:.45}
+.dl{position:absolute;bottom:-20px;width:100%;text-align:center;font-size:12px;color:var(--mu)}
+.cc{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;color:var(--mu);padding:14px 0 0}.cc span{width:14px;height:14px;border-radius:50%;display:inline-block;border:2px solid #fff}
+@keyframes pop{from{transform:scale(1.7) translateY(60px) rotate(-18deg);opacity:0}}
+@keyframes fly{from{transform:translateY(-260px) scale(.6);opacity:0}}
+.pop{animation:pop .4s ease-out}.fly{animation:fly .45s ease-out}
+@keyframes fade{from{opacity:0;transform:translateY(10px)}}
+@keyframes glow{50%{box-shadow:0 0 16px #fffb}}
+.c,.mb{animation:fade .3s ease-out}
+.card.ok{animation:glow 1.6s infinite;transform:translateY(-10px)}
+.card.ok.sel{transform:translateY(-22px)}
+button{transition:transform .1s}button:active{transform:scale(.94)}
+.bar{flex-wrap:wrap}
+.mini{width:34px;height:48px;border-width:2px;border-radius:8px}.mini b{font-size:14px}.card.nw{outline:3px solid var(--Y);outline-offset:2px}
+.pl.out{opacity:.4;text-decoration:line-through}.err{color:#ff8da0;min-height:20px;font-size:13px}.code{font-size:54px;letter-spacing:8px}input.cd{text-transform:uppercase}.steal{flex-wrap:wrap;justify-content:center;gap:10px}
+</style></head><body><div id="app"></div>
+<script>
+const $=document.getElementById('app');
+const COL={R:'#ff3b5c',Y:'#ffc92b',G:'#2ee59d',B:'#3da5ff',K:'#2a2a4a'};
+const CN={R:'Красный',Y:'Жёлтый',G:'Зелёный',B:'Синий'};
+const NAMES={SK:'Блок',RV:'Реверс',P2:'+2',P4:'+4',RT:'Вернуть отправителю',DB:'2 другому',RK:'Радужный король',FC:'Принуждение',IR:'Я по записи',SH:'И что?',PP:'Пан или пропал',DN:'Отказано',ST:'Слепой вор',CR:'Тайлера здесь нет'};
+const SYM={SK:'⊘',RV:'⇄',P2:'+2',P4:'+4',RT:'↩',DB:'×2',RK:'♛',FC:'⚔',IR:'⏱',SH:'🛡',PP:'🎲',DN:'✖',ST:'✋',CR:'🚫'};
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const isN=s=>/^\d$/.test(s),CE=['SK','RV','P2','P4'];
+let ws,S=null,sel=[],err='',cm=null,conn=0,lastTop=null,ck=null,nm='';
+try{nm=localStorage.getItem('uno-name')||''}catch(e){}
+const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
+function connect(){ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
+ ws.onopen=()=>{conn=1;render()};
+ ws.onmessage=e=>{const m=JSON.parse(e.data);
+  if(m.t==='err'){err=m.m;render();setTimeout(()=>{err='';render()},2500);return}
+  S=m;S._t=Date.now();sel=sel.filter(id=>S.hand&&S.hand.some(c=>c.id===id));render()};
+ ws.onclose=()=>{conn=2;render()}}
+const nmOf=c=>NAMES[c.s]&&!isN(c.s)&&c.s!=='P2'&&c.s!=='P4'?NAMES[c.s]:'';
+const cardH=(c,pl,sl,cls='')=>{const y=SYM[c.s]||c.s;return `<div class="card${c.c==='K'?' wild':''}${pl===true?' ok':pl===false?' no':''}${sl?' sel':''}${cls}" data-a="tap" data-id="${c.id}" style="--c:${COL[c.c]}"><u>${y}</u><b>${y}</b><i>${nmOf(c)}</i></div>`};
+const mini=c=>`<span class="card mini${c.c==='K'?' wild':''}" style="--c:${COL[c.c]}"><b>${SYM[c.s]||c.s}</b></span>`;
+function render(){let h='';
+ if(conn===0){$.innerHTML='<div class="c"><h1>UNO ХАОС</h1><div class="mu">Подключаемся…</div></div>';return}
+ if(conn===2){$.innerHTML='<div class="c"><h1>Связь потеряна</h1><div class="mu">Если ты выбыл из партии, зайди заново</div><button data-a="reload">Войти заново</button></div>';return}
+ if(!S){h=`<div class="c"><h1>UNO ХАОС</h1><div class="mu">Играй с друзьями онлайн</div><input type="text" id="nm" placeholder="Твоё имя" maxlength="14" value="${esc(nm)}"><button data-a="create" style="padding:15px 40px">Создать комнату</button><div class="mu">или</div><input type="text" class="cd" id="cd" placeholder="Код комнаты" maxlength="4"><button class="g" data-a="join">Войти по коду</button><div class="err">${esc(err)}</div></div>`}
+ else if(S.st==='lobby'){const me=S.you===S.host;
+  h=`<div class="c"><div class="mu">Код комнаты</div><div class="code">${S.code}</div><div class="mu">Назови код друзьям (до 4 игроков)</div><div class="row" style="flex-wrap:wrap;justify-content:center">${S.names.map((n,i)=>`<div class="pl${i===S.you?' on':''}">${esc(n)}${i===S.host?' 👑':''}</div>`).join('')}</div>`+
+  (me?`<label>Карт на старте: <b id="hv">${S.hs}</b></label><input type="range" min="4" max="12" value="${S.hs}" data-r="1"><button data-a="start" ${S.names.length<2?'disabled':''} style="padding:15px 50px;font-size:18px">Начать игру</button>`:`<div class="mu">Ждём, пока хозяин начнёт…<br>Карт на старте: ${S.hs}</div>`)+`<div class="err">${esc(err)}</div></div>`}
+ else if(S.st==='win'){h=`<div class="c"><div style="font-size:64px">🏆</div><h1>${esc(S.winner)}</h1><div class="mu">победил!</div><div class="log">${S.log.map(esc).join('<br>')}</div>${S.you===S.host?'<button data-a="again">Новая игра</button>':'<div class="mu">Ждём, пока хозяин начнёт новую</div>'}<button class="g" data-a="reload">Выйти</button></div>`}
+ else if(S.steal){h=`<div class="c"><h1>Слепой вор</h1><div class="mu">Выбери карту, которую украсть у ${esc(S.steal.vic)}</div><div class="row steal">${Array.from({length:S.steal.n},(_,i)=>`<button class="db" data-a="steal" data-i="${i}">?</button>`).join('')}</div></div>`}
+ else{const mine=S.cur===S.you,f=sel.length?S.hand.find(c=>c.id===sel[0]):null;
+  const pf=c=>!mine?null:f?(c.id===f.id||(c.s===f.s&&(isN(c.s)||CE.includes(c.s)))):c.pl;
+  const hand=S.hand.map(c=>[c,pf(c)]).sort((x,y)=>(y[1]===true)-(x[1]===true)||x[0].s.localeCompare(y[0].s)).map(([c,v])=>cardH(c,v,sel.includes(c.id),S.drawn&&S.drawn.id===c.id?' nw':'')).join('');
+  const top=S.pile[S.pile.length-1],an=top&&top.id!==lastTop;lastTop=top&&top.id;
+  const pile=S.pile.map((c,i,a)=>{const t=i===a.length-1,y=SYM[c.s]||c.s,r=t?0:((c.id*37)%25-12);return `<div class="card big${c.c==='K'?' wild':''}${t&&an?' pop':''}" style="--c:${COL[c.c]};transform:rotate(${r}deg) translate(${t?0:(c.id%7-3)}px,0)"><u>${y}</u><b>${y}</b><i>${nmOf(c)}</i></div>`}).join('');
+  const deck=[0,1,2,3].map(i=>`<div class="back" style="left:${6+i*2}px;top:${6-i*2}px">${i===3?'UNO':''}</div>`).join('');
+  const st=mine?`${esc(S.pl[S.you].n)}, твой ход${S.rs?' · 🚫 '+CN[S.rs]:''}${S.ir>0?' · ещё выкладок: '+S.ir:''}${S.drawn?(S.drawn.ok?' · можно выложить взятую':' · взятая карта не подходит'):''}`:`Ходит ${esc(S.wait||'')}…${S.rs?' · 🚫 '+CN[S.rs]:''}`;
+  const catchOn=S.catchMs>0&&Date.now()<S._t+S.catchMs;if(S.catchMs>0&&ck!==S){ck=S;setTimeout(render,S.catchMs+60)}
+  h=`<div class="top">${S.pl.map((x,i)=>`<div class="pl${i===S.cur?' on':''}${x.out?' out':''}">${esc(x.n)}${i===S.you?' (ты)':''}${x.sh?' 🛡':''}${x.sk?' ⏭':''}</div>`).join('')}<div class="pl">${S.dir>0?'↻':'↺'}</div></div>
+<div class="tab"><div class="pile" style="--g:${COL[S.col]}">${pile}</div><div class="pile deck${S.canDraw?'':' off'}" data-a="draw">${deck}<div class="dl">Взять карту</div></div></div>
+<div class="cc">Цвет стола: <span style="background:${COL[S.col]}"></span> ${CN[S.col]}</div>
+<div class="st">${st}<br>${esc(S.log[S.log.length-1]||'')}</div>
+${S.ir>0&&mine?`<div class="pb" style="background:#9b5cff33;border-color:var(--ac)">⏱ Я по записи: можно выложить ещё ${S.ir}. Нет подходящих — «Закончить ход»</div>`:''}
+${S.pend?`<div class="pb">⚔ ${esc(S.pend.src)} → ${esc(S.pend.text)}${mine?'<br>Ответь картой или прими':''}</div>`:''}
+${catchOn?`<div class="pb"><button class="w" data-a="catch">Поймать ${esc(S.catchName)} без UNO! (штраф 4)</button></div>`:''}
+<div class="hand">${hand}</div>
+<div class="bar">${!sel.length?S.combos.map(a=>`<button data-a="combo" data-s="${a.s}">Комбо ${SYM[a.s]||a.s} ×${a.n}</button>`).join(''):`<button data-a="play">Сыграть (${sel.length})</button>`}${S.canAccept?'<button class="w" data-a="accept">Принять</button>':''}${S.canPass?'<button class="g" data-a="pass">Закончить ход</button>':''}</div>`}
+ if(S&&S.modal)h+=`<div class="mo"><div class="mb"><h3>${esc(S.modal.title)}</h3>${S.modal.cards?`<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin:6px 0">${S.modal.cards.map(mini).join('')}${S.modal.more?'…':''}</div>`:''}${S.modal.btns.map((b,i)=>`<button data-a="mb" data-i="${i}" style="background:${b.bg||'#9b5cff'};color:${b.bg==='#ffc92b'?'#222':'#fff'}">${esc(b.t)}</button>`).join('')}</div></div>`;
+ if(cm)h+=`<div class="mo"><div class="mb"><h3>${esc(cm.t)}</h3><button class="w" data-a="cy">${esc(cm.y)}</button><button class="g" data-a="cn">Отмена</button></div></div>`;
+ $.innerHTML=h}
+const ask=(t,y,f)=>{cm={t,y,f};render()};
+$.addEventListener('input',e=>{const t=e.target;if(t.id==='nm'){nm=t.value;try{localStorage.setItem('uno-name',nm)}catch(x){}}if(t.dataset.r){document.getElementById('hv').textContent=t.value}});
+$.addEventListener('change',e=>{const t=e.target;if(t.dataset.r)send({a:'hs',v:+t.value})});
+$.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a;
+ if(a==='reload')return location.reload();
+ if(a==='create')return send({a:'create',n:nm||'Игрок'});
+ if(a==='join')return send({a:'join',code:document.getElementById('cd').value,n:nm||'Игрок'});
+ if(a==='start'||a==='again')return send({a});
+ if(a==='cy'){const f=cm.f;cm=null;render();return f()}
+ if(a==='cn'){cm=null;return render()}
+ if(!S)return;
+ const mine=S.cur===S.you;
+ if(a==='catch')return send({a:'catch'});
+ if(a==='mb')return send({a:'mb',i:+t.dataset.i});
+ if(a==='steal')return send({a:'steal',i:+t.dataset.i});
+ if(!mine||S.modal)return;
+ if(a==='tap'){const id=+t.dataset.id,c=S.hand.find(x=>x.id===id),f=sel.length&&S.hand.find(x=>x.id===sel[0]);
+  if(sel.includes(id)){if(sel.length===1&&c.pl){sel=[];return send({a:'play',ids:[id]})}sel=sel.filter(x=>x!==id)}
+  else if(f&&f.s===c.s&&(isN(c.s)||CE.includes(c.s)))sel.push(id);
+  else if(c.pl)sel=[id];
+  return render()}
+ if(a==='play'){const ids=sel.slice();sel=[];return send({a:'play',ids})}
+ if(a==='combo')return send({a:'combo',s:t.dataset.s});
+ if(a==='accept')return ask('Принять: '+S.pend.text+'?','Принять',()=>send({a:'accept'}));
+ if(a==='pass')return ask(S.hand.some(c=>c.pl)?'У тебя есть карта, которую можно сыграть. Точно закончить ход?':'Закончить ход?','Закончить',()=>send({a:'pass'}));
+ if(a==='draw'){if(!S.canDraw)return;const go=()=>send({a:'draw'});return S.hand.some(c=>c.pl)?ask('У тебя есть подходящие карты. Всё равно взять карту?','Взять',go):go()}});
+render();connect();
+</script></body></html>

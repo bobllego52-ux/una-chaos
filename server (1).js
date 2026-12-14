@@ -1,0 +1,178 @@
+// UNO Хаос — онлайн-сервер. Все правила и проверка ходов — здесь; клиент только показывает и шлёт нажатия.
+const http=require('http'),fs=require('fs'),path=require('path'),{WebSocketServer}=require('ws');
+const PORT=process.env.PORT||3000;
+const srv=http.createServer((q,r)=>{
+  if(q.url==='/health'){r.end('ok');return}
+  fs.readFile(path.join(__dirname,'public','index.html'),(e,d)=>{r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});r.end(d)});
+});
+const wss=new WebSocketServer({server:srv,maxPayload:2048});
+
+/* ---------- ПРАВИЛА ---------- */
+const CN={R:'Красный',Y:'Жёлтый',G:'Зелёный',B:'Синий'};
+const COL={R:'#ff3b5c',Y:'#ffc92b',G:'#2ee59d',B:'#3da5ff'};
+const NAMES={SK:'Блок',RV:'Реверс',P2:'+2',P4:'+4',RT:'Вернуть отправителю',DB:'2 другому',RK:'Радужный король',FC:'Принуждение',IR:'Я по записи',SH:'И что?',PP:'Пан или пропал',DN:'Отказано',ST:'Слепой вор',CR:'Тайлера здесь нет'};
+const RESP={P2:['P2','DB','RT','DN'],P4:['P4','DB','RT','DN'],SK:['SK','DB','RT','DN'],RK:['DB','RT','DN'],FC:['DB','RT','DN'],ST:['DB','DN'],PP:['DB','DN']};
+const HR=['DN','SH','PP','ST','RK','FC','CR','IR','P4','SK','P2','RV','9','8','7','6','5','4','3','2','1','0'];
+const TPL=[];{const add=(c,s,n=1)=>{for(let i=0;i<n;i++)TPL.push({c,s})};
+for(const c of 'RYGB'){add(c,'0');for(let i=1;i<=9;i++)add(c,''+i,2);for(const s of['SK','RV','P2'])add(c,s,2);for(const s of['RT','DB','RK','FC','IR','SH','PP','DN','ST','CR'])add(c,s)}add('K','P4',8)}
+let NID=1;const rc=()=>{const t=TPL[Math.random()*TPL.length|0];return{id:NID++,c:t.c,s:t.s}};
+const isN=s=>/^\d$/.test(s),CE=['SK','RV','P2','P4'],dnT=s=>isN(s)||['RV','CR','SH','IR'].includes(s);
+let G=null;
+const nxt=(i,d=G.dir)=>{const n=G.P.length;do{i=(i+d+n)%n}while(G.P[i].out);return i};
+const log=m=>{G.log.push(m);if(G.log.length>6)G.log.shift()};
+const render=()=>G.bc();
+function draw(p,n){const o=[];while(n-->0){const c=rc();p.h.push(c);o.push(c)}return o}
+function fits(c){const g=G;if(c.s==='P4')return true;if(g.rs&&c.c===g.rs.c)return false;return c.c===g.col||c.s===g.sym}
+function ok(c){const g=G;if(g.drawn!=null&&g.drawn!==c.id)return false;
+  if(g.pend){const q=g.pend;if(!(RESP[q.t]||[]).includes(c.s))return false;return c.c===q.col||(c.s===q.t&&['P2','P4','SK'].includes(c.s))}
+  if(c.s==='RT'||c.s==='DB')return false;return fits(c)}
+function valid(cs){if(!cs.length)return false;cs=[...cs].sort((x,y)=>ok(y)-ok(x));const a=cs[0];if(!ok(a))return false;if(cs.length===1)return true;
+  return cs.every(c=>c.s===a.s)&&(isN(a.s)||CE.includes(a.s))}
+const combos=p=>{const m={};p.h.forEach(c=>{if(isN(c.s)||CE.includes(c.s))(m[c.s]=m[c.s]||[]).push(c)});return Object.values(m).filter(a=>a.length>1&&valid(a))};
+function startTurn(){const g=G,p=g.P[g.cur];p.sh=false;if(g.rs&&g.rs.by===g.cur)g.rs=null;g.ir=0;g.drawn=null;
+  if(!g.pend&&p.sk>0){p.sk--;log(p.n+' пропускает ход');g.cur=nxt(g.cur);return startTurn()}render()}
+function endTurn(){G.cur=nxt(G.cur);startTurn()}
+function fin(){G.ir>0?render():endTurn()}
+function route(tg,q,by){const g=G;if(g.P[tg].out){g.pend=null;return endTurn()}
+  if(!by&&g.P[tg].sh){log('🛡 '+g.P[tg].n+' защищён — атака отменена');g.pend=null;return endTurn()}
+  g.pend=q;g.cur=tg;startTurn()}
+function pick(title,cb,ex=[]){G.modal={title,btns:[...'RYGB'].filter(c=>!ex.includes(c)).map(c=>({t:CN[c],bg:COL[c],f:()=>cb(c)}))};render()}
+function uno(go){const i=G.cur;G.modal={title:'Осталась одна карта!',btns:[{t:'UNO!',bg:'#ff3b5c',f:go},{t:'Пропустить',bg:'#333',f:()=>{G.catchBy=i;G.catchUntil=Date.now()+5000;go()}}]};render()}
+function peek(v,cs,cb){G.modal={title:v.n+', ты берёшь:',cards:cs.slice(-16),more:cs.length>16,btns:[{t:'Понятно',bg:'#9b5cff',f:cb}]};render()}
+function canAns(c,q){const g=G,sp=g.pend,sd=g.drawn;g.pend=q;g.drawn=null;const r=ok(c);g.pend=sp;g.drawn=sd;return r}
+function pull(v,q,left){const g=G;delete q.mid;let gd=0;
+  while(left>0&&gd++<800){const c=draw(v,1)[0];(g.got=g.got||[]).push(c);let st=1;
+    if(q.t==='RK'){q.seen=q.seen||new Set();if(c.c!=='K')q.seen.add(c.c);if(q.seen.size>=4)q.seen=new Set();else st=0}
+    if(st)left--;
+    if(left>0&&canAns(c,q)){q.n=left;q.mid=true;g.pend=q;
+      g.modal={title:'Выпала ответная карта: '+NAMES[c.s],cards:[c],btns:[{t:'Ответить',bg:'#9b5cff',f:()=>{g.drawn=c.id;render()}},{t:'Оставить',bg:'#333',f:()=>{g.pend=null;pull(v,q,left)}}]};return render()}}
+  const gt=g.got||[];g.got=null;log(v.n+' набрал штраф');return gt.length?peek(v,gt,endTurn):endTurn()}
+function doPlay(ids){const g=G,p=g.P[g.cur];let cs=ids.map(i=>p.h.find(c=>c.id===i));cs.sort((x,y)=>ok(y)-ok(x));
+  const s=cs[0].s,k=cs.length,lc=cs[k-1],q=g.pend,L=g.last;
+  if(g.ir>0)g.ir--;
+  p.h=p.h.filter(c=>!ids.includes(c.id));cs.forEach(c=>g.disc.push(c));if(g.disc.length>10)g.disc.splice(0,g.disc.length-10);g.drawn=null;
+  g.last={card:lc,cards:cs,k,by:g.cur};g.sym=s;if(lc.c!=='K')g.col=lc.c;
+  log(p.n+': '+(NAMES[s]||s)+(k>1?' ×'+k:''));
+  if(!p.h.length){g.scr='win';g.winner=p.n;return render()}
+  const E=(t,x)=>route(nxt(g.cur),Object.assign({t,n:1,cols:[],col:s==='P4'?g.col:lc.c},x,{src:g.cur}));
+  const go=()=>{
+    if(q){g.got=null;delete q.mid;q.seen=new Set();q.col=lc.c;
+      if(s==='DN'){if(g.P[q.src].sh){log('🛡 Защита: Отказано сгорает');return render()}g.pend=null;return endTurn()}
+      if(s==='RT')return route(q.src,Object.assign({},q,{src:g.cur}),1);
+      if(s==='DB'){q.n*=2;q.src=g.cur;if(q.t==='PP'&&q.cols.length<4)return pick('Выбери ещё один цвет',c=>{q.cols.push(c);route(nxt(g.cur),q)},q.cols);return route(nxt(g.cur),q)}
+      const add=s==='P4'?4*k:s==='P2'?2*k:k;
+      const st=()=>{q.n+=add;q.src=g.cur;q.col=s==='P4'?g.col:lc.c;route(nxt(g.cur),q)};
+      return s==='P4'?pick('Выбери цвет',c=>{g.col=c;st()}):st()}
+    switch(s){
+      case 'RV':if(k%2)g.dir*=-1;return fin();
+      case 'SK':return E('SK',{n:k});
+      case 'P2':return E('P2',{n:2*k});
+      case 'P4':return pick('Выбери цвет',c=>{g.col=c;E('P4',{n:4*k})});
+      case 'RK':case 'FC':case 'ST':return E(s);
+      case 'PP':return pick('Угадай цвет, которого нет у соседа',c=>E('PP',{cols:[c]}));
+      case 'CR':return pick('Запретить цвет до конца круга',c=>{g.rs={c,by:g.cur};log('🚫 Запрещён цвет: '+CN[c]);fin()});
+      case 'IR':g.ir=2;return fin();
+      case 'SH':p.sh=true;return fin();
+      case 'DN':{if(L&&L.by!==g.cur&&dnT(L.card.s)){const lp=g.P[L.by];
+        if(lp.sh)log('🛡 Защита: Отказано сгорает');else{
+          L.cards.forEach(c=>{const i=g.disc.findIndex(x=>x.id===c.id);if(i>=0){g.disc.splice(i,1);lp.h.push(c)}});
+          if(L.card.s==='RV'&&L.k%2)g.dir*=-1;
+          if(L.card.s==='CR'&&g.rs&&g.rs.by===L.by)g.rs=null;
+          if(L.card.s==='SH')lp.sh=false;
+          log(lp.n+' забирает карту обратно')}}
+        return fin()}
+      default:return fin()}};
+  p.h.length===1?uno(go):go()}
+function accept(){const g=G,v=g.P[g.cur],q=g.pend,src=g.P[q.src];g.pend=null;g.drawn=null;
+  if(q.mid)return pull(v,q,q.n);
+  if(q.t==='P2'||q.t==='P4')return pull(v,q,q.n);
+  if(q.t==='RK'){q.seen=new Set();return pull(v,q,q.n)}
+  if(q.t==='SK'){v.sk+=q.n-1;log(v.n+' пропускает ходов: '+q.n)}
+  else if(q.t==='FC'){
+    if(v.h.some(x=>x.s==='DN'&&x.c===q.col)){log(v.n+': Отказано отменяет Принуждение');return endTurn()}
+    for(let r=0;r<q.n;r++){const c=v.h.filter(x=>x.s!=='RT'&&x.s!=='DB'&&fits(x)).sort((a,b)=>HR.indexOf(a.s)-HR.indexOf(b.s))[0];
+      if(c){v.h=v.h.filter(x=>x.id!==c.id);g.disc.push(c);g.sym=c.s;if(c.c!=='K')g.col=c.c;log(v.n+' вынужден выложить '+(NAMES[c.s]||c.s))}
+      else{const d=draw(v,1)[0];log(v.n+' берёт карту');if(fits(d)){g.drawn=d.id;return render()}return peek(v,[d],endTurn)}}
+    if(!v.h.length){g.scr='win';g.winner=v.n;return render()}}
+  else if(q.t==='PP'){const has=q.cols.some(c=>v.h.some(x=>x.c===c));
+    if(has){draw(src,4*q.cols.length);log(src.n+' не угадал и берёт '+4*q.cols.length)}else{q.n=2*q.cols.length;return pull(v,q,q.n)}}
+  else if(q.t==='ST'){if(v.h.length>1&&!src.out){g.steal={vic:g.cur,left:q.n};g.cur=q.src;return render()}log(v.n+': красть нечего')}
+  endTurn()}
+const pt=q=>({P2:'+'+q.n+' карт',P4:'+'+q.n+' карт',SK:'блок ходов: '+q.n,RK:'Радужный король ×'+q.n,FC:'Принуждение: выложить '+q.n,PP:'Пан или пропал, цветов: '+(q.cols||[]).length,ST:'слепой вор, украсть карт: '+q.n}[q.t]);
+
+/* ---------- КОМНАТЫ ---------- */
+const rooms=new Map();
+const send=(ws,o)=>{if(ws.readyState===1)ws.send(JSON.stringify(o))};
+function newGame(room){
+  const g=room.g={P:room.players.map(p=>({n:p.n,h:[],sk:0,sh:false,out:false})),disc:[],cur:0,dir:1,pend:null,rs:null,drawn:null,ir:0,last:null,log:[],modal:null,steal:null,catchBy:null,scr:'game',winner:null,bc:()=>broadcast(room)};
+  G=g;g.P.forEach(p=>draw(p,room.hs));let c;do{c=rc()}while(!isN(c.s));g.disc=[c];g.sym=c.s;g.col=c.c;g.cur=Math.random()*g.P.length|0;room.state='game';startTurn()}
+function view(room,i){
+  if(room.state==='lobby')return{t:'s',st:'lobby',code:room.code,you:i,host:room.host,hs:room.hs,names:room.players.map(p=>p.n)};
+  const g=room.g;G=g;const mine=i===g.cur&&g.scr==='game',p=g.P[i];
+  const act=mine&&!g.modal&&!g.steal;
+  const dr=mine&&g.drawn!=null?p.h.find(c=>c.id===g.drawn):null;
+  return{t:'s',st:g.scr==='win'?'win':'game',you:i,host:room.host,cur:g.cur,dir:g.dir,winner:g.winner,
+    pl:g.P.map(x=>({n:x.n,sh:x.sh,sk:x.sk>0,out:x.out})),col:g.col,pile:g.disc.slice(-4),
+    pend:g.pend?{text:pt(g.pend),src:g.P[g.pend.src].n}:null,rs:g.rs?g.rs.c:null,ir:g.ir,
+    drawn:dr?{id:dr.id,ok:ok(dr)}:null,log:g.log,
+    hand:p.out?[]:p.h.map(c=>({id:c.id,c:c.c,s:c.s,pl:act&&ok(c)})),
+    combos:act&&g.drawn==null?combos(p).map(a=>({s:a[0].s,n:a.length})):[],
+    canDraw:act&&!g.pend&&g.drawn==null,canAccept:act&&!!g.pend,canPass:act&&!g.pend&&(g.drawn!=null||g.ir>0),
+    modal:mine&&g.modal?{title:g.modal.title,cards:g.modal.cards,more:g.modal.more,btns:g.modal.btns.map(b=>({t:b.t,bg:b.bg}))}:null,
+    steal:mine&&g.steal?{vic:g.P[g.steal.vic].n,n:g.P[g.steal.vic].h.length}:null,
+    wait:!mine&&g.scr==='game'?g.P[g.cur].n:null,
+    catchMs:g.catchBy!=null&&g.catchBy!==i&&Date.now()<g.catchUntil&&g.P[g.catchBy].h.length===1?g.catchUntil-Date.now():0,
+    catchName:g.catchBy!=null?g.P[g.catchBy].n:''}}
+function broadcast(room){room.players.forEach((p,i)=>send(p.ws,view(room,i)))}
+function act(room,i,m){const g=room.g;G=g;if(g.scr==='win')return;
+  if(m.a==='catch'){if(g.catchBy!=null&&g.catchBy!==i&&Date.now()<g.catchUntil&&g.P[g.catchBy].h.length===1){const v=g.P[g.catchBy];draw(v,4);log('🔔 '+v.n+' пойман без UNO: +4 карты');g.catchBy=null;render()}return}
+  if(i!==g.cur)return;const p=g.P[i];
+  if(g.modal){if(m.a==='mb'){const b=g.modal.btns[m.i|0];if(!b)return;g.modal=null;b.f()}return}
+  if(g.steal){if(m.a==='steal'){const s=g.steal,v=g.P[s.vic],idx=m.i|0;if(idx<0||idx>=v.h.length)return;
+    p.h.push(v.h.splice(idx,1)[0]);log(p.n+' украл карту у '+v.n);s.left--;
+    if(s.left<=0||v.h.length<2){g.steal=null;g.cur=s.vic;return endTurn()}render()}return}
+  switch(m.a){
+    case 'play':{const ids=[...new Set((m.ids||[]).map(Number))].slice(0,12);const cs=ids.map(x=>p.h.find(c=>c.id===x));
+      if(cs.some(c=>!c)||!valid(cs))return 'bad';doPlay(ids);break}
+    case 'combo':{const arr=p.h.filter(c=>c.s===m.s);if(arr.length>1&&valid(arr))doPlay(arr.map(c=>c.id));break}
+    case 'accept':if(g.pend)accept();break;
+    case 'pass':if(!g.pend&&(g.drawn!=null||g.ir>0))endTurn();break;
+    case 'draw':if(g.pend||g.drawn!=null)return;{const c=draw(p,1)[0];g.drawn=c.id;log(p.n+' берёт карту');render()}break}}
+function leave(room,i){
+  if(room.state==='lobby'){room.players.splice(i,1);if(!room.players.length){rooms.delete(room.code);return}
+    if(room.host>=room.players.length||room.host===i)room.host=0;room.players.forEach((q,k)=>q.ws.idx=k);return broadcast(room)}
+  const g=room.g;G=g;const p=g.P[i];if(!p||p.out)return;p.out=true;p.h=[];log(p.n+' выбыл ✖');
+  if(room.players.every(x=>x.ws.readyState!==1)){rooms.delete(room.code);return}
+  const alive=g.P.filter(x=>!x.out);
+  if(g.scr==='win')return;
+  if(alive.length<2){g.scr='win';g.winner=alive[0]?alive[0].n:'—';return render()}
+  if(g.steal&&(g.steal.vic===i||g.cur===i)){const v=g.steal.vic;g.steal=null;g.modal=null;g.cur=v;return endTurn()}
+  if(g.cur===i){g.pend=null;g.modal=null;g.drawn=null;g.ir=0;return endTurn()}
+  render()}
+const cname=n=>String(n||'').replace(/\s+/g,' ').trim().slice(0,14)||'Игрок';
+wss.on('connection',ws=>{
+  ws.alive=true;ws.room=null;ws.on('pong',()=>ws.alive=true);
+  ws.on('message',raw=>{let m;try{m=JSON.parse(raw)}catch(e){return}if(!m||typeof m.a!=='string')return;
+    try{
+      if(!ws.room){
+        if(m.a==='create'){let code;do{code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('')}while(rooms.has(code));
+          const room={code,players:[],host:0,state:'lobby',hs:7,g:null};rooms.set(code,room);ws.room=room;ws.idx=0;room.players.push({ws,n:cname(m.n)});return broadcast(room)}
+        if(m.a==='join'){const room=rooms.get(String(m.code||'').toUpperCase().trim());
+          if(!room)return send(ws,{t:'err',m:'Комната не найдена'});
+          if(room.state!=='lobby')return send(ws,{t:'err',m:'Игра уже идёт'});
+          if(room.players.length>=4)return send(ws,{t:'err',m:'Комната заполнена (максимум 4)'});
+          ws.room=room;ws.idx=room.players.length;room.players.push({ws,n:cname(m.n)});return broadcast(room)}
+        return}
+      const room=ws.room,i=ws.idx;
+      if(room.state==='lobby'){
+        if(i!==room.host)return;
+        if(m.a==='hs'){room.hs=Math.max(4,Math.min(12,m.v|0||7));broadcast(room)}
+        if(m.a==='start'&&room.players.length>=2){newGame(room)}return}
+      if(m.a==='again'&&i===room.host&&room.g.scr==='win'){const keep=room.players.filter(p=>p.ws.readyState===1);
+        room.players=keep;keep.forEach((p,k)=>p.ws.idx=k);room.host=0;room.state='lobby';room.g=null;return broadcast(room)}
+      if(act(room,i,m)==='bad')send(ws,{t:'err',m:'Так сыграть нельзя'})
+    }catch(e){console.error(e)}});
+  ws.on('close',()=>{const room=ws.room;if(!room)return;try{leave(room,ws.idx)}catch(e){console.error(e)}});
+});
+setInterval(()=>wss.clients.forEach(ws=>{if(!ws.alive)return ws.terminate();ws.alive=false;ws.ping()}),25000);
+srv.listen(PORT,()=>console.log('UNO Хаос запущен на порту '+PORT));
